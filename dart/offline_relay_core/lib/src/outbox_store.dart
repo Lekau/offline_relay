@@ -30,6 +30,10 @@ abstract interface class OutboxStore {
   /// success or retry state. A stale worker cannot update a reclaimed item.
   Future<bool> updateClaim(OutboxClaim claim, OutboxOperation operation);
 
+  /// Resumes an operation paused for authentication or conflict handling.
+  /// The caller is responsible for resolving the reported condition first.
+  Future<bool> resumeOperation(String operationId, {required DateTime now});
+
   /// Releases a claim if [claim] still owns it. Stale claims return false.
   Future<bool> releaseClaim(OutboxClaim claim);
 }

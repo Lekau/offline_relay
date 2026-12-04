@@ -249,6 +249,7 @@ final class InMemoryOutboxStore implements OutboxStore {
         return claimExpiresAt != null && !now.isBefore(claimExpiresAt);
       case OutboxOperationStatus.succeeded:
       case OutboxOperationStatus.failed:
+      case OutboxOperationStatus.paused:
       case OutboxOperationStatus.blocked:
         return false;
     }
@@ -289,6 +290,7 @@ final class InMemoryOutboxStore implements OutboxStore {
     }
     if (operation.collection != current.collection ||
         operation.recordId != current.recordId ||
+        operation.idempotencyKey != current.idempotencyKey ||
         operation.type != current.type ||
         operation.strategy != current.strategy ||
         operation.createdAt != current.createdAt ||
@@ -313,6 +315,27 @@ final class InMemoryOutboxStore implements OutboxStore {
             claimExpiresAt: null,
           );
     _operations[updated.id] = updated;
+    return true;
+  }
+
+  @override
+  Future<bool> resumeOperation(
+    String operationId, {
+    required DateTime now,
+  }) async {
+    final operation = _operations[operationId];
+    if (operation == null || operation.status != OutboxOperationStatus.paused) {
+      return false;
+    }
+    _operations[operationId] = operation.copyWith(
+      status: OutboxOperationStatus.pending,
+      updatedAt: now,
+      clearNextAttemptAt: true,
+      clearFailure: true,
+      claimOwner: null,
+      claimToken: null,
+      claimExpiresAt: null,
+    );
     return true;
   }
 

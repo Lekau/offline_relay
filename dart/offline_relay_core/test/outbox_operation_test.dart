@@ -95,6 +95,21 @@ void main() {
       expect(operation.retryableFailureCount, 2);
     });
 
+    test('defaults idempotency key to operation ID and keeps overrides', () {
+      expect(buildOperation().idempotencyKey, 'operation-1');
+      expect(
+        OutboxOperation(
+          id: 'operation-2',
+          idempotencyKey: 'server-key-2',
+          collection: 'profiles',
+          recordId: 'record-1',
+          type: 'update',
+          payload: const {},
+        ).idempotencyKey,
+        'server-key-2',
+      );
+    });
+
     test(
       'copyWith creates lifecycle updates and clears retry failure fields',
       () {

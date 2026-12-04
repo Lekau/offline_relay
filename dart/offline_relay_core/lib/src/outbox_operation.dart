@@ -5,6 +5,7 @@ enum OutboxOperationStatus {
   pending,
   inFlight,
   retryScheduled,
+  paused,
   succeeded,
   failed,
   blocked,
@@ -33,6 +34,7 @@ final class OutboxOperation {
     required String id,
     required String collection,
     required String recordId,
+    String? idempotencyKey,
     required String type,
     required Map<String, Object?> payload,
     OutboxStrategy? strategy,
@@ -53,6 +55,8 @@ final class OutboxOperation {
     _requireText(id, 'id');
     _requireText(collection, 'collection');
     _requireText(recordId, 'recordId');
+    final resolvedIdempotencyKey = idempotencyKey ?? id;
+    _requireText(resolvedIdempotencyKey, 'idempotencyKey');
     _requireText(type, 'type');
     if (dependsOn.contains(id)) {
       throw ArgumentError.value(dependsOn, 'dependsOn', 'must not contain id');
@@ -79,6 +83,7 @@ final class OutboxOperation {
       id: id,
       collection: collection,
       recordId: recordId,
+      idempotencyKey: resolvedIdempotencyKey,
       type: type,
       payload: _freezeMap(payload),
       dependsOn: Set.unmodifiable(dependsOn),
@@ -104,6 +109,7 @@ final class OutboxOperation {
     required this.id,
     required this.collection,
     required this.recordId,
+    required this.idempotencyKey,
     required this.type,
     required this.payload,
     required this.dependsOn,
@@ -124,6 +130,9 @@ final class OutboxOperation {
   final String id;
   final String collection;
   final String recordId;
+
+  /// Stable key transports should send unchanged for every attempt of this op.
+  final String idempotencyKey;
 
   /// Transport-independent operation name, such as `create` or `awardPunch`.
   final String type;
@@ -154,6 +163,7 @@ final class OutboxOperation {
     String? id,
     String? collection,
     String? recordId,
+    String? idempotencyKey,
     String? type,
     Map<String, Object?>? payload,
     OutboxStrategy? strategy,
@@ -200,6 +210,7 @@ final class OutboxOperation {
       id: id ?? this.id,
       collection: collection ?? this.collection,
       recordId: recordId ?? this.recordId,
+      idempotencyKey: idempotencyKey ?? this.idempotencyKey,
       type: type ?? this.type,
       payload: payload ?? this.payload,
       strategy: strategy ?? this.strategy,

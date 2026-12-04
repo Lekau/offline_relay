@@ -1,7 +1,12 @@
 import 'outbox_operation.dart';
 import 'relay_records.dart';
 
-/// Protocol-neutral adapter used later by Relay's outbox processor.
+/// Protocol-neutral adapter used by Relay's outbox processor.
+///
+/// Implementations should send [OutboxOperation.idempotencyKey] unchanged on
+/// every invocation. Remote deduplication is guaranteed only when the server
+/// honors that key; a local timeout cannot prove whether the server applied
+/// the operation. Adapters should return a typed result for protocol outcomes.
 abstract interface class RelayTransport {
   Future<RelayTransportResult> execute(OutboxOperation operation);
 }
