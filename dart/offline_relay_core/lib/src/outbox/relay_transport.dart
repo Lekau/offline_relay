@@ -1,5 +1,5 @@
 import 'outbox_operation.dart';
-import 'relay_records.dart';
+import '../relay_records.dart';
 
 /// Protocol-neutral adapter used by Relay's outbox processor.
 ///
