@@ -40,18 +40,26 @@ final class OutboxProcessor {
     DateTime? now,
     int limit = 10,
   }) async {
-    final claimTime = (now ?? _clock()).toUtc();
-    final claims = await store.claimEligible(
-      ownerId: _ownerId,
-      now: claimTime,
-      leaseDuration: _claimLeaseDuration,
-      limit: limit,
-    );
+    if (limit < 1) {
+      throw ArgumentError.value(limit, 'limit', 'must be at least 1');
+    }
     final outcomes = <String, RelayTransportResult>{};
     final staleClaimIds = <String>[];
+    var claimedCount = 0;
     var updatedCount = 0;
 
-    for (final claim in claims) {
+    // Claim only the operation about to run. Leasing a whole batch and then
+    // processing it serially can let later claims expire while they wait.
+    for (var index = 0; index < limit; index++) {
+      final claims = await store.claimEligible(
+        ownerId: _ownerId,
+        now: (now ?? _clock()).toUtc(),
+        leaseDuration: _claimLeaseDuration,
+        limit: 1,
+      );
+      if (claims.isEmpty) break;
+      final claim = claims.single;
+      claimedCount++;
       final attempted = claim.operation.copyWith(
         attemptCount: claim.operation.attemptCount + 1,
         updatedAt: _clock(),
@@ -73,7 +81,7 @@ final class OutboxProcessor {
 
     final blocked = await store.getBlockedOperations(now: _clock());
     return OutboxProcessReport(
-      claimedCount: claims.length,
+      claimedCount: claimedCount,
       updatedCount: updatedCount,
       outcomes: outcomes,
       staleClaimOperationIds: staleClaimIds,

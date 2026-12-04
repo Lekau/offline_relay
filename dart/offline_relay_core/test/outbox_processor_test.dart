@@ -128,6 +128,39 @@ void main() {
     );
   });
 
+  test('claims each operation just before its serial transport call', () async {
+    final store = InMemoryOutboxStore();
+    var clock = start;
+    OutboxOperationStatus? secondStatusDuringFirstRequest;
+    DateTime? secondClaimExpiry;
+    final transport = _CallbackTransport((operation) async {
+      if (operation.id == 'first') {
+        secondStatusDuringFirstRequest = (await store.getOperation('second'))!
+            .status;
+        // Model a first request that takes longer than the claim lease.
+        clock = clock.add(const Duration(seconds: 20));
+      } else {
+        secondClaimExpiry = operation.claimExpiresAt;
+      }
+      return const RelayTransportSuccess();
+    });
+    final processor = _processor(
+      store: store,
+      transport: transport,
+      lease: const Duration(seconds: 10),
+      clock: () => clock,
+    );
+    await store.enqueue(_operation(id: 'first', recordId: 'first-record'));
+    await store.enqueue(_operation(id: 'second', recordId: 'second-record'));
+
+    final report = await processor.processAvailable(limit: 2);
+
+    expect(secondStatusDuringFirstRequest, OutboxOperationStatus.pending);
+    expect(secondClaimExpiry, clock.add(const Duration(seconds: 10)));
+    expect(report.claimedCount, 2);
+    expect(report.updatedCount, 2);
+  });
+
   test('authentication pauses work until the application resumes it', () async {
     final store = InMemoryOutboxStore();
     final transport = _ScriptedTransport([
@@ -330,4 +363,14 @@ final class _IdempotentTransport implements RelayTransport {
     }
     return const RelayTransportSuccess();
   }
+}
+
+final class _CallbackTransport implements RelayTransport {
+  _CallbackTransport(this.onExecute);
+
+  final Future<RelayTransportResult> Function(OutboxOperation) onExecute;
+
+  @override
+  Future<RelayTransportResult> execute(OutboxOperation operation) =>
+      onExecute(operation);
 }

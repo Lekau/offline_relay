@@ -108,6 +108,61 @@ void main() {
     );
 
     test(
+      'does not coalesce an operation into a dependency of itself',
+      () async {
+        final store = InMemoryOutboxStore();
+        await store.enqueue(
+          _operation(id: 'first', configuration: _coalesceProfiles),
+        );
+
+        final result = await store.enqueue(
+          _operation(
+            id: 'second',
+            configuration: _coalesceProfiles,
+            dependsOn: {'first'},
+          ),
+        );
+
+        expect(result.disposition, OutboxEnqueueDisposition.inserted);
+        expect(result.operation.id, 'second');
+        expect(result.operation.dependsOn, {'first'});
+        expect((await store.getOperations()).map((operation) => operation.id), [
+          'first',
+          'second',
+        ]);
+      },
+    );
+
+    test('cycle detection includes implicit same-record ordering', () async {
+      final store = InMemoryOutboxStore();
+      await store.enqueue(
+        _operation(id: 'a', recordId: 'a', configuration: _coalesceProfiles),
+      );
+      await store.enqueue(
+        _operation(id: 'b1', recordId: 'b', dependsOn: {'a'}),
+      );
+      await store.enqueue(_operation(id: 'b2', recordId: 'b'));
+
+      final result = await store.enqueue(
+        _operation(
+          id: 'a2',
+          recordId: 'a',
+          configuration: _coalesceProfiles,
+          dependsOn: {'b2'},
+        ),
+      );
+
+      expect(result.disposition, OutboxEnqueueDisposition.inserted);
+      expect(result.operation.id, 'a2');
+      expect((await store.getOperations()).map((operation) => operation.id), [
+        'a',
+        'b1',
+        'b2',
+        'a2',
+      ]);
+    });
+
+    test(
       'rejects missing dependencies and duplicate IDs without mutation',
       () async {
         final store = InMemoryOutboxStore();

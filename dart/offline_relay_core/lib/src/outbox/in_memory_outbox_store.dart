@@ -42,7 +42,7 @@ final class InMemoryOutboxStore implements OutboxStore {
     }
 
     final existing = _latestOperationForRecord(operation);
-    if (existing != null && !_dependsOn(existing, operation.id)) {
+    if (existing != null && !operation.dependsOn.contains(existing.id)) {
       final dependencies = {...existing.dependsOn, ...operation.dependsOn};
       final coalesced = existing.copyWith(
         type: operation.type,
@@ -91,19 +91,36 @@ final class InMemoryOutboxStore implements OutboxStore {
     return latest;
   }
 
-  bool _dependsOn(OutboxOperation operation, String operationId) =>
-      operation.dependsOn.contains(operationId);
-
   bool _containsDependencyCycle(Map<String, OutboxOperation> graph) {
     final visiting = <String>{};
     final visited = <String>{};
+    final prerequisites = <String, Set<String>>{
+      for (final operation in graph.values)
+        operation.id: {...operation.dependsOn.where(graph.containsKey)},
+    };
+
+    // Same-record ordering is also a dependency: every later operation waits
+    // for earlier unresolved operations in its lane. Include those edges while
+    // checking a proposed coalesce, or explicit dependencies can form a cycle
+    // through the implicit record ordering.
+    final ordered = graph.values.toList(growable: false);
+    for (var laterIndex = 0; laterIndex < ordered.length; laterIndex++) {
+      final later = ordered[laterIndex];
+      for (var earlierIndex = 0; earlierIndex < laterIndex; earlierIndex++) {
+        final earlier = ordered[earlierIndex];
+        if (_sameRecord(earlier, later) &&
+            earlier.status != OutboxOperationStatus.succeeded) {
+          prerequisites[later.id]!.add(earlier.id);
+        }
+      }
+    }
 
     bool visit(String id) {
       if (visiting.contains(id)) return true;
       if (!visited.add(id)) return false;
       visiting.add(id);
-      for (final dependencyId in graph[id]!.dependsOn) {
-        if (graph.containsKey(dependencyId) && visit(dependencyId)) return true;
+      for (final dependencyId in prerequisites[id]!) {
+        if (visit(dependencyId)) return true;
       }
       visiting.remove(id);
       return false;
