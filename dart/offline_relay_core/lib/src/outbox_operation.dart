@@ -37,12 +37,16 @@ final class OutboxOperation {
     required Map<String, Object?> payload,
     OutboxStrategy? strategy,
     OutboxConfiguration? configuration,
+    Set<String> dependsOn = const {},
     DateTime? createdAt,
     DateTime? updatedAt,
     OutboxOperationStatus status = OutboxOperationStatus.pending,
     int attemptCount = 0,
     int retryableFailureCount = 0,
     DateTime? nextAttemptAt,
+    String? claimOwner,
+    String? claimToken,
+    DateTime? claimExpiresAt,
     OutboxFailureReason? failureReason,
     String? failureMessage,
   }) {
@@ -50,6 +54,12 @@ final class OutboxOperation {
     _requireText(collection, 'collection');
     _requireText(recordId, 'recordId');
     _requireText(type, 'type');
+    if (dependsOn.contains(id)) {
+      throw ArgumentError.value(dependsOn, 'dependsOn', 'must not contain id');
+    }
+    for (final dependencyId in dependsOn) {
+      _requireText(dependencyId, 'dependsOn');
+    }
     if (attemptCount < 0) {
       throw RangeError.value(
         attemptCount,
@@ -71,6 +81,7 @@ final class OutboxOperation {
       recordId: recordId,
       type: type,
       payload: _freezeMap(payload),
+      dependsOn: Set.unmodifiable(dependsOn),
       strategy: (configuration ?? OutboxConfiguration()).resolveStrategy(
         collection: collection,
         operationOverride: strategy,
@@ -81,6 +92,9 @@ final class OutboxOperation {
       attemptCount: attemptCount,
       retryableFailureCount: retryableFailureCount,
       nextAttemptAt: nextAttemptAt?.toUtc(),
+      claimOwner: claimOwner,
+      claimToken: claimToken,
+      claimExpiresAt: claimExpiresAt?.toUtc(),
       failureReason: failureReason,
       failureMessage: failureMessage,
     );
@@ -92,6 +106,7 @@ final class OutboxOperation {
     required this.recordId,
     required this.type,
     required this.payload,
+    required this.dependsOn,
     required this.strategy,
     required this.createdAt,
     required this.updatedAt,
@@ -99,6 +114,9 @@ final class OutboxOperation {
     required this.attemptCount,
     required this.retryableFailureCount,
     required this.nextAttemptAt,
+    required this.claimOwner,
+    required this.claimToken,
+    required this.claimExpiresAt,
     required this.failureReason,
     required this.failureMessage,
   });
@@ -112,6 +130,9 @@ final class OutboxOperation {
 
   final Map<String, Object?> payload;
 
+  /// Explicit operation IDs that must succeed before this operation can run.
+  final Set<String> dependsOn;
+
   /// Strategy resolved at creation time from operation, collection, and SDK
   /// defaults in that order.
   final OutboxStrategy strategy;
@@ -122,6 +143,9 @@ final class OutboxOperation {
   final int attemptCount;
   final int retryableFailureCount;
   final DateTime? nextAttemptAt;
+  final String? claimOwner;
+  final String? claimToken;
+  final DateTime? claimExpiresAt;
   final OutboxFailureReason? failureReason;
   final String? failureMessage;
 
@@ -133,12 +157,16 @@ final class OutboxOperation {
     String? type,
     Map<String, Object?>? payload,
     OutboxStrategy? strategy,
+    Set<String>? dependsOn,
     DateTime? createdAt,
     DateTime? updatedAt,
     OutboxOperationStatus? status,
     int? attemptCount,
     int? retryableFailureCount,
     Object? nextAttemptAt = _unset,
+    Object? claimOwner = _unset,
+    Object? claimToken = _unset,
+    Object? claimExpiresAt = _unset,
     Object? failureReason = _unset,
     Object? failureMessage = _unset,
     bool clearNextAttemptAt = false,
@@ -159,6 +187,15 @@ final class OutboxOperation {
         : identical(failureMessage, _unset)
         ? this.failureMessage
         : failureMessage as String?;
+    final owner = identical(claimOwner, _unset)
+        ? this.claimOwner
+        : claimOwner as String?;
+    final token = identical(claimToken, _unset)
+        ? this.claimToken
+        : claimToken as String?;
+    final expiresAt = identical(claimExpiresAt, _unset)
+        ? this.claimExpiresAt
+        : claimExpiresAt as DateTime?;
     return OutboxOperation(
       id: id ?? this.id,
       collection: collection ?? this.collection,
@@ -166,6 +203,7 @@ final class OutboxOperation {
       type: type ?? this.type,
       payload: payload ?? this.payload,
       strategy: strategy ?? this.strategy,
+      dependsOn: dependsOn ?? this.dependsOn,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       status: status ?? this.status,
@@ -173,6 +211,9 @@ final class OutboxOperation {
       retryableFailureCount:
           retryableFailureCount ?? this.retryableFailureCount,
       nextAttemptAt: next,
+      claimOwner: owner,
+      claimToken: token,
+      claimExpiresAt: expiresAt,
       failureReason: reason,
       failureMessage: message,
     );
