@@ -12,12 +12,10 @@ typedef OutboxDrain = Future<void> Function(OutboxRetryPolicy retryPolicy);
 /// not replace durable operation claims across processes or isolates.
 final class OutboxCoordinator {
   OutboxCoordinator({
-    required OutboxDrain drain,
-    required void Function(Object, StackTrace) onBackgroundError,
+    required this._drain,
+    required this._onBackgroundError,
     OutboxRetryPolicy? retryPolicy,
-  }) : _drain = drain,
-       _onBackgroundError = onBackgroundError,
-       retryPolicy = retryPolicy ?? OutboxRetryPolicy();
+  }) : retryPolicy = retryPolicy ?? OutboxRetryPolicy();
 
   final OutboxRetryPolicy retryPolicy;
   final OutboxDrain _drain;
@@ -38,12 +36,7 @@ final class OutboxCoordinator {
       // Polls during an active pass are redundant. Explicit events, unlike
       // polls, can signal newly persisted work and must be remembered.
       if (isRunning || _closed) return;
-      unawaited(
-        requestDrain().then<void>(
-          (_) {},
-          onError: _onBackgroundError,
-        ),
-      );
+      unawaited(requestDrain().then<void>((_) {}, onError: _onBackgroundError));
     });
     return requestDrain();
   }

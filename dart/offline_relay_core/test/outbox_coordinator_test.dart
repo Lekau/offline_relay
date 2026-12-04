@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:offline_relay_core/offline_relay_core.dart';
 import 'package:test/test.dart';
 
@@ -27,8 +28,10 @@ void main() {
         const Duration(seconds: 10),
         const Duration(minutes: 2),
       ]) {
-        expect(OutboxRetryPolicy(retryInterval: interval).retryInterval,
-            interval);
+        expect(
+          OutboxRetryPolicy(retryInterval: interval).retryInterval,
+          interval,
+        );
       }
     });
 
@@ -104,7 +107,9 @@ void main() {
     test('start reconciles once and repeated start is idempotent', () async {
       var calls = 0;
       final coordinator = OutboxCoordinator(
-        drain: (_) async { calls++; },
+        drain: (_) async {
+          calls++;
+        },
         onBackgroundError: (error, _) => fail(error.toString()),
       );
       addTearDown(coordinator.close);
@@ -114,24 +119,57 @@ void main() {
       expect(calls, 1);
     });
 
-    test('close lets an active drain finish but discards queued wake-ups',
-        () async {
-      final release = Completer<void>();
-      var calls = 0;
-      final coordinator = OutboxCoordinator(
-        drain: (_) async {
-          calls++;
-          await release.future;
-        },
-        onBackgroundError: (error, _) => fail(error.toString()),
-      );
-      final first = coordinator.requestDrain();
-      final second = coordinator.requestDrain();
-      final closed = coordinator.close();
-      release.complete();
-      await Future.wait([first, second, closed]);
-      expect(calls, 1);
-      await expectLater(coordinator.requestDrain(), throwsStateError);
+    test('poll ticks during a drain are skipped', () {
+      fakeAsync((async) {
+        final release = Completer<void>();
+        var calls = 0;
+        final coordinator = OutboxCoordinator(
+          retryPolicy: OutboxRetryPolicy(
+            retryInterval: const Duration(seconds: 10),
+          ),
+          drain: (_) async {
+            calls++;
+            if (calls == 1) await release.future;
+          },
+          onBackgroundError: (error, _) => fail(error.toString()),
+        );
+
+        unawaited(coordinator.start());
+        async.flushMicrotasks();
+        expect(calls, 1);
+
+        async.elapse(const Duration(seconds: 10));
+        expect(calls, 1);
+
+        release.complete();
+        async.flushMicrotasks();
+        expect(calls, 1);
+
+        unawaited(coordinator.close());
+        async.flushMicrotasks();
+      });
     });
+
+    test(
+      'close lets an active drain finish but discards queued wake-ups',
+      () async {
+        final release = Completer<void>();
+        var calls = 0;
+        final coordinator = OutboxCoordinator(
+          drain: (_) async {
+            calls++;
+            await release.future;
+          },
+          onBackgroundError: (error, _) => fail(error.toString()),
+        );
+        final first = coordinator.requestDrain();
+        final second = coordinator.requestDrain();
+        final closed = coordinator.close();
+        release.complete();
+        await Future.wait([first, second, closed]);
+        expect(calls, 1);
+        await expectLater(coordinator.requestDrain(), throwsStateError);
+      },
+    );
   });
 }

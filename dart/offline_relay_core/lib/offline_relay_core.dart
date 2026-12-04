@@ -2,5 +2,8 @@
 library;
 
 export 'src/outbox_coordinator.dart';
+export 'src/outbox_operation.dart';
 export 'src/outbox_retry_policy.dart';
+export 'src/outbox_strategy.dart';
 export 'src/relay_records.dart';
+export 'src/relay_transport.dart';
