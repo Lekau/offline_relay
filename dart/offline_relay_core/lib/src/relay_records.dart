@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 const _deepEquality = DeepCollectionEquality();
+const _notProvided = Object();
 
 /// A single record stored and synced by Offline Relay.
 ///
@@ -25,7 +26,10 @@ final class RelayRecords {
     required Map<String, Object?> data,
     required DateTime updatedAt,
     int version = 1,
+    int? localRevision,
     bool isDeleted = false,
+    String? remoteVersionToken,
+    int? lastAcknowledgedLocalRevision,
   }) {
     if (id.isEmpty) {
       throw ArgumentError.value(id, 'id', 'must not be empty');
@@ -33,8 +37,22 @@ final class RelayRecords {
     if (collection.isEmpty) {
       throw ArgumentError.value(collection, 'collection', 'must not be empty');
     }
-    if (version < 1) {
-      throw RangeError.value(version, 'version', 'must be at least 1');
+    final resolvedRevision = localRevision ?? version;
+    if (resolvedRevision < 1) {
+      throw RangeError.value(
+        resolvedRevision,
+        'localRevision',
+        'must be at least 1',
+      );
+    }
+    if (lastAcknowledgedLocalRevision != null &&
+        (lastAcknowledgedLocalRevision < 0 ||
+            lastAcknowledgedLocalRevision > resolvedRevision)) {
+      throw RangeError.value(
+        lastAcknowledgedLocalRevision,
+        'lastAcknowledgedLocalRevision',
+        'must be within the local revision range',
+      );
     }
 
     return RelayRecords._(
@@ -42,8 +60,10 @@ final class RelayRecords {
       collection: collection,
       data: _freezeMap(data),
       updatedAt: updatedAt.toUtc(),
-      version: version,
+      localRevision: resolvedRevision,
       isDeleted: isDeleted,
+      remoteVersionToken: remoteVersionToken,
+      lastAcknowledgedLocalRevision: lastAcknowledgedLocalRevision,
     );
   }
 
@@ -52,8 +72,10 @@ final class RelayRecords {
     required this.collection,
     required this.data,
     required this.updatedAt,
-    required this.version,
+    required this.localRevision,
     required this.isDeleted,
+    required this.remoteVersionToken,
+    required this.lastAcknowledgedLocalRevision,
   });
 
   /// Identifier of the record, unique within its [collection].
@@ -68,8 +90,18 @@ final class RelayRecords {
   /// When this record was last changed, always in UTC.
   final DateTime updatedAt;
 
-  /// Revision of this record, starting at 1.
-  final int version;
+  /// Relay-owned local record revision, starting at 1.
+  final int localRevision;
+
+  /// Compatibility alias for [localRevision].
+  @Deprecated('Use localRevision')
+  int get version => localRevision;
+
+  /// Opaque backend version token; Relay compares equality only.
+  final String? remoteVersionToken;
+
+  /// Latest local revision confirmed by a remote acknowledgement.
+  final int? lastAcknowledgedLocalRevision;
 
   /// Whether this record is a tombstone, i.e. it has been deleted but is kept
   /// so the deletion can be synced.
@@ -84,15 +116,25 @@ final class RelayRecords {
     Map<String, Object?>? data,
     DateTime? updatedAt,
     int? version,
+    int? localRevision,
     bool? isDeleted,
+    Object? remoteVersionToken = _notProvided,
+    Object? lastAcknowledgedLocalRevision = _notProvided,
   }) {
     return RelayRecords(
       id: id ?? this.id,
       collection: collection ?? this.collection,
       data: data ?? this.data,
       updatedAt: updatedAt ?? this.updatedAt,
-      version: version ?? this.version,
+      localRevision: localRevision ?? version ?? this.localRevision,
       isDeleted: isDeleted ?? this.isDeleted,
+      remoteVersionToken: identical(remoteVersionToken, _notProvided)
+          ? this.remoteVersionToken
+          : remoteVersionToken as String?,
+      lastAcknowledgedLocalRevision:
+          identical(lastAcknowledgedLocalRevision, _notProvided)
+          ? this.lastAcknowledgedLocalRevision
+          : lastAcknowledgedLocalRevision as int?,
     );
   }
 
@@ -103,8 +145,10 @@ final class RelayRecords {
         other.id == id &&
         other.collection == collection &&
         other.updatedAt == updatedAt &&
-        other.version == version &&
+        other.localRevision == localRevision &&
         other.isDeleted == isDeleted &&
+        other.remoteVersionToken == remoteVersionToken &&
+        other.lastAcknowledgedLocalRevision == lastAcknowledgedLocalRevision &&
         _deepEquality.equals(other.data, data);
   }
 
@@ -113,15 +157,17 @@ final class RelayRecords {
     id,
     collection,
     updatedAt,
-    version,
+    localRevision,
     isDeleted,
+    remoteVersionToken,
+    lastAcknowledgedLocalRevision,
     _deepEquality.hash(data),
   );
 
   @override
   String toString() =>
       'RelayRecords(id: $id, collection: $collection, '
-      'version: $version, isDeleted: $isDeleted, '
+      'localRevision: $localRevision, isDeleted: $isDeleted, '
       'updatedAt: ${updatedAt.toIso8601String()}, data: $data)';
 }
 
