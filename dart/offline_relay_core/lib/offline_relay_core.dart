@@ -9,4 +9,5 @@ export 'src/outbox/outbox_store.dart';
 export 'src/outbox/outbox_strategy.dart';
 export 'src/outbox/in_memory_outbox_store.dart';
 export 'src/relay_records.dart';
+export 'src/record_engine.dart';
 export 'src/outbox/relay_transport.dart';
